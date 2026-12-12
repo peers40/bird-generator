@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bird Sound Generator</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐦</text></svg>">
+<style>
+:root {
+  --bg: #0e1113; --panel: #161a1d; --panel-2: #1c2125; --line: #2a3137; --line-2: #36404a;
+  --text: #e7eaed; --muted: #97a1aa; --faint: #6c7680;
+  --accent: #f2a541; --accent-ink: #1b1408; --accent-soft: rgba(242, 165, 65, .14);
+  --good: #6cc59b; --bad: #ef6f6c; --mod: #6fb3ff;
+  --plot-bg: #000004; --plot-axis: #a7b0b8; --plot-grid: rgba(255,255,255,.08); --wave: #f2a541;
+  --radius: 10px; --shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 6px 24px rgba(0,0,0,.25);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f3f1ec; --panel: #ffffff; --panel-2: #f7f5f1; --line: #e2ded6; --line-2: #d2ccc1;
+    --text: #1d2125; --muted: #5d6670; --faint: #8b939b;
+    --accent: #c4721a; --accent-ink: #ffffff; --accent-soft: rgba(196, 114, 26, .12);
+    --good: #2f8a5f; --bad: #c2413e; --mod: #2c6fc0;
+    --plot-axis: #5d6670; --plot-grid: rgba(255,255,255,.1); --wave: #c4721a;
+    --shadow: 0 1px 2px rgba(0,0,0,.05), 0 6px 20px rgba(0,0,0,.05);
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f3f1ec; --panel: #ffffff; --panel-2: #f7f5f1; --line: #e2ded6; --line-2: #d2ccc1;
+  --text: #1d2125; --muted: #5d6670; --faint: #8b939b;
+  --accent: #c4721a; --accent-ink: #ffffff; --accent-soft: rgba(196, 114, 26, .12);
+  --good: #2f8a5f; --bad: #c2413e; --mod: #2c6fc0;
+  --plot-axis: #5d6670; --plot-grid: rgba(255,255,255,.1); --wave: #c4721a;
+  --shadow: 0 1px 2px rgba(0,0,0,.05), 0 6px 20px rgba(0,0,0,.05);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+button, input, select { font: inherit; color: inherit; }
+button {
+  background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 7px;
+  padding: 6px 11px; cursor: pointer; white-space: nowrap;
+}
+button:hover { border-color: var(--faint); }
+button:active { transform: translateY(1px); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+button.primary:hover { filter: brightness(1.08); }
+button.ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 4px 7px; }
+button.ghost:hover { color: var(--text); border-color: var(--line-2); }
+button:disabled { opacity: .45; cursor: default; }
+input[type="text"], input[type="number"], select {
+  background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 7px; padding: 5px 8px; min-width: 0;
+}
+input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type="range"] { accent-color: var(--accent); width: 100%; margin: 0; }
+input[type="checkbox"] { accent-color: var(--accent); }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+
+/* layout */
+header.top {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 10px 16px; background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; margin-right: auto; }
+.brand span.sub { font-weight: 400; color: var(--muted); font-size: 13px; }
+.cluster { display: flex; align-items: center; gap: 6px; }
+.cluster label { color: var(--muted); font-size: 12px; }
+#seed { width: 118px; }
+#playBtn { min-width: 84px; }
+.vol { width: 90px; }
+
+main {
+  display: grid; gap: 14px; padding: 14px 16px 28px;
+  grid-template-columns: 250px minmax(0, 1fr) 330px;
+  align-items: start; max-width: 1700px; margin: 0 auto;
+}
+@media (max-width: 1180px) { main { grid-template-columns: 230px minmax(0, 1fr); } #controls { grid-column: 1 / -1; } }
+@media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } #presets { order: 2; } #controls { order: 3; } }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.card-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.card-h h2 { margin: 0; font-size: 13px; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-right: auto; }
+.card-b { padding: 12px; }
+
+/* presets */
+#presets { position: sticky; top: 64px; max-height: calc(100vh - 80px); display: flex; flex-direction: column; }
+@media (max-width: 760px) { #presets { position: static; max-height: none; } }
+#presetSearch { width: 100%; }
+#presetList { overflow: auto; padding: 4px 6px 10px; flex: 1; }
+.pgroup { margin-top: 8px; }
+.pgroup > .gname { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding: 6px 6px 4px; }
+.pitem {
+  display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+  background: transparent; border: 1px solid transparent; border-radius: 7px; padding: 5px 8px;
+}
+.pitem:hover { background: var(--panel-2); border-color: var(--line); }
+.pitem.active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.pitem .pn { flex: 1 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pitem .pt { font-size: 11px; color: var(--faint); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.pitem .del { visibility: hidden; color: var(--faint); padding: 0 4px; border: 0; background: none; }
+.pitem:hover .del { visibility: visible; }
+.pitem .del:hover { color: var(--bad); }
+.pfoot { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 12px; border-top: 1px solid var(--line); }
+
+/* centre */
+#centre { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.titleRow { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.titleRow h1 { margin: 0; font-size: 20px; }
+.titleRow .typeTag { font-size: 12px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 20px; padding: 1px 9px; }
+.titleRow .desc { color: var(--muted); flex-basis: 100%; font-size: 13px; }
+.viztools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.viztools select { padding: 2px 6px; font-size: 12px; }
+.viz { position: relative; background: var(--plot-bg); border-radius: 8px; overflow: hidden; user-select: none; }
+.viz canvas { display: block; width: 100%; }
+#spec { height: 320px; }
+#wave { height: 74px; border-top: 1px solid rgba(255,255,255,.06); }
+#overlay { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+#hoverTip {
+  position: absolute; pointer-events: none; font-size: 11px; padding: 2px 6px; border-radius: 4px;
+  background: rgba(0,0,0,.72); color: #fff; white-space: nowrap; display: none; transform: translate(10px, -24px);
+}
+.readout { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 10px; }
+.readout b { color: var(--text); font-weight: 600; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.actions .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
+@media (max-width: 760px) { #spec { height: 240px; } }
+
+/* export */
+.exportGrid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+.exportGrid > label { color: var(--muted); font-size: 12px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+#fileName { width: 190px; }
+#fileIndex, #batchCount { width: 64px; }
+.hint { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+.hint code { background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 11.5px; }
+#folderState { font-size: 12px; color: var(--muted); }
+
+/* history */
+#history { display: flex; gap: 8px; overflow-x: auto; padding: 12px; scroll-snap-type: x proximity; }
+#history:empty::after { content: "Sounds you play appear here."; color: var(--faint); font-size: 12px; padding: 18px 4px; }
+.hcard {
+  flex: 0 0 auto; width: 150px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+  overflow: hidden; cursor: pointer; scroll-snap-align: start; position: relative; text-align: left; padding: 0;
+}
+.hcard:hover { border-color: var(--faint); }
+.hcard.current { border-color: var(--accent); }
+.hcard img { display: block; width: 100%; height: 48px; object-fit: cover; background: #000; }
+.hcard .hl { padding: 4px 7px 6px; font-size: 11.5px; line-height: 1.3; }
+.hcard .hl .s { color: var(--faint); }
+.hcard .star { position: absolute; top: 2px; right: 3px; background: none; border: 0; color: rgba(255,255,255,.6); padding: 0 3px; font-size: 14px; }
+.hcard .star.on { color: #ffd35c; }
+
+/* controls */
+#controls { display: flex; flex-direction: column; }
+.typeRow { display: flex; gap: 8px; align-items: center; padding: 12px; border-bottom: 1px solid var(--line); }
+.typeRow select { flex: 1; }
+details.grp { border-bottom: 1px solid var(--line); }
+details.grp:last-child { border-bottom: 0; }
+details.grp > summary {
+  list-style: none; cursor: pointer; padding: 9px 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 6px;
+}
+details.grp > summary::-webkit-details-marker { display: none; }
+details.grp > summary::before { content: "▸"; font-size: 10px; transition: transform .15s; }
+details.grp[open] > summary::before { transform: rotate(90deg); }
+details.grp > summary .cnt { margin-left: auto; font-size: 11px; color: var(--mod); text-transform: none; letter-spacing: 0; font-weight: 500; }
+.grpBody { padding: 0 12px 10px; display: grid; gap: 7px; }
+@media (max-width: 1180px) and (min-width: 761px) { #controlsBody { display: grid; grid-template-columns: 1fr 1fr; } details.grp { border-right: 1px solid var(--line); } }
+.prow { display: grid; grid-template-columns: 102px minmax(0, 1fr) 58px; gap: 8px; align-items: center; }
+.prow > label { font-size: 12.5px; color: var(--text); cursor: default; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow.mod > label { color: var(--mod); }
+.prow.mod > label::after { content: " •"; }
+.prow output { font-size: 12px; color: var(--muted); text-align: right; }
+.prow select { width: 100%; padding: 2px 6px; }
+.prow.bool { grid-template-columns: 102px 1fr; }
+
+/* toast */
+#toasts { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 50; align-items: center; }
+.toast { background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 14px; box-shadow: var(--shadow); font-size: 13px; max-width: min(560px, calc(100vw - 32px)); }
+.toast.err { border-color: var(--bad); }
+.toast.ok { border-color: var(--good); }
+kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--muted); }
+.keys { font-size: 12px; color: var(--faint); display: flex; gap: 12px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">🐦 Bird Sound Generator</div>
+  <div class="cluster" title="The seed picks every random choice. Same seed + settings = same sound.">
+    <label for="seed">Seed</label>
+    <input id="seed" type="text" inputmode="numeric" spellcheck="false">
+    <button id="seedPrev" class="ghost" title="Previous seed (←)">◀</button>
+    <button id="seedNext" class="ghost" title="Next seed (→)">▶</button>
+    <button id="seedRandom" title="Random seed (R)">🎲 New</button>
+  </div>
+  <div class="cluster">
+    <label><input id="loop" type="checkbox"> Loop</label>
+    <label title="Play automatically after every change"><input id="autoplay" type="checkbox" checked> Auto-play</label>
+    <label for="volume">Vol</label><input id="volume" class="vol" type="range" min="0" max="1" step="0.01" value="0.7">
+  </div>
+</header>
+
+<main>
+  <aside id="presets" class="card">
+    <div class="card-h"><h2>Presets</h2></div>
+    <div class="card-b" style="padding-bottom:4px"><input id="presetSearch" type="text" placeholder="Search presets…"></div>
+    <div id="presetList"></div>
+    <div class="pfoot">
+      <button id="savePreset" title="Save the current type and settings as your own preset">Save current…</button>
+      <button id="exportPresets" class="ghost" title="Download your presets as JSON">Export</button>
+      <button id="importPresets" class="ghost" title="Load presets from a JSON file">Import</button>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+    </div>
+  </aside>
+
+  <section id="centre">
+    <div class="card">
+      <div class="card-b">
+        <div class="titleRow">
+          <h1 id="soundTitle">Tweet</h1>
+          <span class="typeTag" id="typeTag">tweet</span>
+          <span class="desc" id="soundDesc"></span>
+        </div>
+      </div>
+      <div class="card-b" style="padding-top:0">
+        <div class="viztools" style="margin-bottom:8px">
+          <span>Spectrogram</span>
+          <label>Top <select id="vzMaxF"><option value="8000">8 kHz</option><option value="12000" selected>12 kHz</option><option value="16000">16 kHz</option><option value="0">Nyquist</option></select></label>
+          <label>Range <select id="vzRange"><option value="50">50 dB</option><option value="70" selected>70 dB</option><option value="90">90 dB</option></select></label>
+          <label>FFT <select id="vzFft"><option value="512">512</option><option value="1024" selected>1024</option><option value="2048">2048</option></select></label>
+          <label>Colours <select id="vzCmap"><option value="magma" selected>Magma</option><option value="viridis">Viridis</option><option value="gray">Grey</option></select></label>
+          <span style="margin-left:auto">Click to play from a point</span>
+        </div>
+        <div class="viz" id="viz">
+          <canvas id="spec"></canvas>
+          <canvas id="wave"></canvas>
+          <canvas id="overlay"></canvas>
+          <div id="hoverTip"></div>
+        </div>
+        <div class="readout" id="readout"></div>
+      </div>
+      <div class="card-b" style="border-top:1px solid var(--line)">
+        <div class="actions">
+          <button id="playBtn" class="primary" title="Play / stop (Space)">▶ Play</button>
+          <button id="mutateBtn" title="Nudge some settings a little (M)">🧬 Mutate</button>
+          <button id="wildBtn" title="Random call type and settings (W)">🌀 Wild</button>
+          <button id="resetBtn" title="Back to the preset's settings">↺ Reset to preset</button>
+          <span class="sep"></span>
+          <button id="copyLink" class="ghost" title="The page address holds the full sound; copy it to come back to it">🔗 Copy link</button>
+          <span class="keys" style="margin-left:auto"><span><kbd>Space</kbd> play</span><span><kbd>←</kbd><kbd>→</kbd> seed</span><span><kbd>R</kbd> new seed</span><span><kbd>M</kbd> mutate</span></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>Export</h2><span id="folderState"></span></div>
+      <div class="card-b">
+        <div class="exportGrid">
+          <label for="fileName">File name</label>
+          <div class="row">
+            <input id="fileName" type="text" spellcheck="false"><span class="muted">_</span><input id="fileIndex" type="number" min="0" value="1" title="Number added to the file name">
+            <select id="format">
+              <option value="wav" selected>WAV · 16-bit PCM</option>
+              <option value="ogg">OGG Vorbis</option>
+            </select>
+            <label id="oggQWrap" class="muted small" hidden>Quality <select id="oggQ"><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>8</option></select></label>
+          </div>
+          <label>This sound</label>
+          <div class="row">
+            <button id="downloadBtn" class="primary">⬇ Download</button>
+            <button id="saveFolderBtn" class="folderOnly" title="Write straight into a folder, such as a game's sound folder (Chrome / Edge)">💾 Save to folder</button>
+            <span id="fileHint" class="muted small"></span>
+          </div>
+          <label for="batchCount">Batch</label>
+          <div class="row">
+            <input id="batchCount" type="number" min="1" max="64" value="4"><span class="muted small" id="batchHint"></span>
+            <button id="zipBtn">⬇ ZIP</button>
+            <button id="batchFolderBtn" class="folderOnly">💾 Save batch to folder</button>
+          </div>
+        </div>
+        <p class="hint">In a game engine, WAV suits short one-shots like these (cheapest to play). OGG Vorbis suits long loops.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>History</h2><span class="muted small">★ keeps a sound</span><button id="clearHistory" class="ghost small">Clear</button></div>
+      <div id="history"></div>
+    </div>
+  </section>
+
+  <aside id="controls" class="card">
+    <div class="typeRow">
+      <label for="typeSel" class="muted small">Call type</label>
+      <select id="typeSel"></select>
+    </div>
+    <div id="controlsBody"></div>
+  </aside>
+</main>
+<div id="toasts"></div>
+
+<script src="synth.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
